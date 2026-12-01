@@ -9,6 +9,7 @@ export interface AuthPrincipal {
   role: UserRole;
   isActive: boolean;
   doctorStatus: DoctorStatus | null;
+  rejectionReason: string | null;
 }
 
 export interface PublicUser {
@@ -19,6 +20,10 @@ export interface PublicUser {
   phone: string;
   role: UserRole;
   doctorStatus: DoctorStatus | null;
+}
+
+export interface AuthenticatedProfile extends PublicUser {
+  rejectionReason: string | null;
 }
 
 export interface LoginResponse {

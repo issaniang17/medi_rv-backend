@@ -16,6 +16,7 @@ describe('AuthController', () => {
       role: UserRole.PATIENT,
       isActive: true,
       doctorStatus: null,
+      rejectionReason: null,
     };
 
     expect(controller.me(currentUser)).toEqual({
@@ -26,6 +27,7 @@ describe('AuthController', () => {
       phone: '0000000000',
       role: UserRole.PATIENT,
       doctorStatus: null,
+      rejectionReason: null,
     });
     expect(controller.me(currentUser)).not.toHaveProperty('isActive');
   });

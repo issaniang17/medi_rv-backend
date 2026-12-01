@@ -7,6 +7,8 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { isPostgresUniqueViolation } from '../common/is-postgres-unique-violation.js';
+import { normalizeEmail } from '../common/normalize-email.js';
 import {
   hashPassword,
   InvalidPasswordError,
@@ -19,20 +21,6 @@ import { UserRole } from '../database/enums/index.js';
 import type { LoginResponse, PublicUser } from './auth.types.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
-
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  if ('driverError' in error) {
-    return isUniqueViolation(error.driverError);
-  }
-  return 'code' in error && error.code === '23505';
-}
 
 @Injectable()
 export class AuthService {
@@ -73,7 +61,7 @@ export class AuthService {
       );
       return this.toPublicUser(user, null);
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      if (isPostgresUniqueViolation(error)) {
         throw new ConflictException(
           'Un compte utilise déjà cette adresse email.',
         );

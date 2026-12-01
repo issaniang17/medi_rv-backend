@@ -113,6 +113,26 @@ Les jetons de renouvellement, les sessions persistantes, la vérification
 d'email et la réinitialisation du mot de passe ne font pas partie du MVP. Aucune
 migration de refresh tokens n'est incluse dans le schéma actuel.
 
+## Candidatures médecins
+
+- `POST /api/v1/doctors/applications` est public. Il crée un nouveau compte
+  `doctor` actif et son profil `pending`; le rôle et le statut ne sont jamais
+  acceptés depuis la requête.
+- Le candidat peut se connecter et consulter son statut avec
+  `GET /api/v1/auth/me`. Si le dossier est rejeté, le motif est visible
+  uniquement dans ce profil authentifié et dans les réponses administratives.
+- `GET /api/v1/admin/doctors/applications` est réservé aux administrateurs et
+  retourne les dossiers `pending` par défaut. Le paramètre `status` permet de
+  consulter aussi les dossiers `approved` ou `rejected`.
+- `PATCH /api/v1/admin/doctors/:doctorId/status` permet d'approuver ou de
+  rejeter un dossier en attente. Un motif est obligatoire pour un rejet.
+- `PATCH /api/v1/admin/doctors/:doctorId/reopen` rouvre un dossier rejeté en le
+  remettant à `pending` et en effaçant son ancien motif.
+
+Un profil médecin doit être approuvé avant d'accéder aux routes métier réservées
+aux médecins. Les candidatures sont créées dans une transaction; le mot de
+passe utilise le même hash bcrypt que les autres comptes.
+
 ## Administrateur initial
 
 Le seed crée le premier compte administrateur sans lancer de migration ni activer

@@ -5,6 +5,7 @@ import { buildTypeOrmOptions } from './config/database.config.js';
 import { validateEnv } from './config/env.validation.js';
 import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
+import { DoctorsModule } from './doctors/doctors.module.js';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { HealthModule } from './health/health.module.js';
       useFactory: buildTypeOrmOptions,
     }),
     AuthModule,
+    DoctorsModule,
     HealthModule,
   ],
 })
