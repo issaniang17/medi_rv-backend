@@ -1,0 +1,15 @@
+# Dépendances et build
+node_modules/
+dist/
+coverage/
+
+# Variables d'environnement (ne jamais commiter les secrets Neon)
+.env
+.env.local
+.env.*.local
+
+# Logs et éditeurs
+*.log
+npm-debug.log*
+.DS_Store
+.vscode/
