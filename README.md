@@ -86,6 +86,57 @@ tracking table. Do not use it to inspect Neon before approving the initial
 migration; the command is safe to use after the migration has been reviewed or
 once the tracking table already exists.
 
+## Administrateur initial
+
+Le seed crée le premier compte administrateur sans lancer de migration ni activer
+la synchronisation du schéma. Copiez `.env.example` vers `.env` et renseignez
+`DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`,
+`ADMIN_LAST_NAME` et `ADMIN_PHONE`. Le mot de passe doit comporter au moins
+16 caractères et ne pas dépasser 72 octets en UTF-8. L'email est nettoyé et
+converti en minuscules avant son utilisation.
+
+Exécutez la commande depuis `backend` :
+
+```bash
+npm run seed:admin
+```
+
+Le seed crée un compte avec le rôle `admin` et `isActive = true`. Si un compte
+administrateur existe déjà pour cet email, la commande ne modifie aucune donnée.
+Si l'email appartient à un compte d'un autre rôle, la commande échoue sans
+promouvoir ce compte. La contrainte unique insensible à la casse en base protège
+également contre les doublons.
+
+Pour vérifier la création, consultez uniquement les champs non sensibles :
+
+```sql
+SELECT "id", "email", "role", "isActive"
+FROM "users"
+WHERE lower("email") = lower('admin@example.test');
+```
+
+Le mot de passe est haché avec bcrypt avant l'écriture. Le seed ne journalise ni
+le mot de passe ni son hash. Ne transmettez pas de mot de passe comme argument
+de ligne de commande. Pour les environnements partagés, fournissez les variables
+via le gestionnaire de secrets de la plateforme plutôt que dans un fichier local.
+Le fichier `.env` est ignoré par Git; ne versionnez jamais de secrets.
+
+### Changer le mot de passe administrateur
+
+Le seed initial ne réinitialise jamais le mot de passe d'un compte existant.
+Pour le changer, renseignez `ADMIN_EMAIL` et `ADMIN_NEW_PASSWORD` dans
+l'environnement d'exécution ou dans un fichier local non versionné, puis lancez :
+
+```bash
+npm run admin:password
+```
+
+Cette commande exige que l'email corresponde à un compte ayant le rôle
+`admin`. Elle hache le nouveau mot de passe avec bcrypt et ne modifie que la
+colonne du mot de passe. Elle n'accepte pas le mot de passe en argument et ne
+journalise ni le mot de passe ni le hash. Supprimez la valeur temporaire de
+`ADMIN_NEW_PASSWORD` après l'opération.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

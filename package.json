@@ -18,6 +18,8 @@
     "migration:show": "npm run build && typeorm migration:show -d dist/database/data-source.js",
     "migration:run": "npm run build && typeorm migration:run -d dist/database/data-source.js",
     "migration:revert": "npm run build && typeorm migration:revert -d dist/database/data-source.js",
+    "seed:admin": "npm run build && node dist/database/seeds/create-admin.seed.js",
+    "admin:password": "npm run build && node dist/database/seeds/change-admin-password.js",
     "lint": "oxlint src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",
