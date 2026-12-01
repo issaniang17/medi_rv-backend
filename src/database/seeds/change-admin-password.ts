@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import bcrypt from 'bcrypt';
+import { hashPassword } from '../../common/security/password-hasher.js';
 import {
   changeAdminPassword,
   readAdminPasswordChangeConfig,
@@ -14,9 +14,7 @@ async function main(): Promise<void> {
   const store = new TypeOrmAdminUserStore(AppDataSource);
 
   await withDataSource(AppDataSource, () =>
-    changeAdminPassword(store, config, (password, rounds) =>
-      bcrypt.hash(password, rounds),
-    ),
+    changeAdminPassword(store, config, hashPassword),
   );
 
   console.info('Le mot de passe administrateur a été mis à jour.');

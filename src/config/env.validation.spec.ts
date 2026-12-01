@@ -5,7 +5,9 @@ describe('validateEnv', () => {
     const result = validateEnv({
       NODE_ENV: 'development',
       PORT: '3000',
-      DATABASE_URL: 'postgresql://user:pass@ep-demo.neon.tech/neondb?sslmode=require',
+      DATABASE_URL:
+        'postgresql://user:pass@ep-demo.neon.tech/neondb?sslmode=require',
+      JWT_ACCESS_SECRET: 'development-jwt-secret-with-at-least-32-bytes',
     });
 
     expect(result).toMatchObject({
@@ -21,6 +23,7 @@ describe('validateEnv', () => {
       validateEnv({
         NODE_ENV: 'development',
         PORT: '3000',
+        JWT_ACCESS_SECRET: 'development-jwt-secret-with-at-least-32-bytes',
       }),
     ).toThrow('DATABASE_URL');
   });
@@ -61,5 +64,28 @@ describe('validateEnv', () => {
         DB_SSL: 'sometimes',
       }),
     ).toThrow('DB_SSL invalide');
+  });
+
+  it('refuse une origine CORS avec un chemin', () => {
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'test',
+        CORS_ORIGIN: 'https://app.example.test/path',
+      }),
+    ).toThrow('sans chemin');
+  });
+
+  it('n’exige pas le secret JWT pour le DataSource CLI', () => {
+    const result = validateEnv(
+      {
+        NODE_ENV: 'development',
+        DATABASE_URL: 'postgresql://user:pass@localhost:5432/medirdv_test',
+      },
+      { requireJwtSecret: false },
+    );
+
+    expect(result.DATABASE_URL).toBe(
+      'postgresql://user:pass@localhost:5432/medirdv_test',
+    );
   });
 });

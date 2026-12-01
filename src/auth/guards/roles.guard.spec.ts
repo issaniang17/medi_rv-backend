@@ -1,0 +1,71 @@
+import { ForbiddenException } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
+import type { Reflector } from '@nestjs/core';
+import { DoctorStatus, UserRole } from '../../database/enums/index.js';
+import type { AuthPrincipal } from '../auth.types.js';
+import { RolesGuard } from './roles.guard.js';
+
+function createGuard(user: AuthPrincipal | undefined, roles: UserRole[]) {
+  const reflector = {
+    getAllAndOverride: vi.fn().mockReturnValue(roles),
+  };
+  const guard = new RolesGuard(reflector as unknown as Reflector);
+  const context = {
+    getHandler: vi.fn(),
+    getClass: vi.fn(),
+    switchToHttp: () => ({
+      getRequest: () => ({ user }),
+    }),
+  } as unknown as ExecutionContext;
+  return { guard, context };
+}
+
+describe('RolesGuard', () => {
+  it('forbids users whose current database role is not permitted', () => {
+    const patient: AuthPrincipal = {
+      id: 'patient-id',
+      email: 'patient@example.test',
+      firstName: 'Patient',
+      lastName: 'Test',
+      phone: '0000000000',
+      role: UserRole.PATIENT,
+      isActive: true,
+      doctorStatus: null,
+    };
+    const { guard, context } = createGuard(patient, [UserRole.ADMIN]);
+
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+  });
+
+  it('requires an approved doctor profile for doctor routes', () => {
+    const pendingDoctor: AuthPrincipal = {
+      id: 'doctor-id',
+      email: 'doctor@example.test',
+      firstName: 'Doctor',
+      lastName: 'Test',
+      phone: '0000000000',
+      role: UserRole.DOCTOR,
+      isActive: true,
+      doctorStatus: DoctorStatus.PENDING,
+    };
+    const { guard, context } = createGuard(pendingDoctor, [UserRole.DOCTOR]);
+
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+  });
+
+  it('allows an approved doctor on doctor routes', () => {
+    const approvedDoctor: AuthPrincipal = {
+      id: 'doctor-id',
+      email: 'doctor@example.test',
+      firstName: 'Doctor',
+      lastName: 'Test',
+      phone: '0000000000',
+      role: UserRole.DOCTOR,
+      isActive: true,
+      doctorStatus: DoctorStatus.APPROVED,
+    };
+    const { guard, context } = createGuard(approvedDoctor, [UserRole.DOCTOR]);
+
+    expect(guard.canActivate(context)).toBe(true);
+  });
+});

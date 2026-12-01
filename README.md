@@ -86,6 +86,33 @@ tracking table. Do not use it to inspect Neon before approving the initial
 migration; the command is safe to use after the migration has been reviewed or
 once the tracking table already exists.
 
+## Authentification
+
+Le MVP utilise un JWT Bearer de 15 minutes. Configurez `JWT_ACCESS_SECRET` avec
+au moins 32 octets aléatoires et gardez-le dans le gestionnaire de secrets de
+l'environnement. La valeur de `.env.example` est un exemple à remplacer.
+
+### Endpoints
+
+- `POST /api/v1/auth/register` : crée uniquement un compte patient.
+- `POST /api/v1/auth/login` : vérifie le mot de passe et renvoie le JWT ainsi
+  que le profil public.
+- `GET /api/v1/auth/me` : renvoie le profil authentifié, relu depuis la base.
+
+Le client envoie le JWT dans `Authorization: Bearer <token>` et se déconnecte en
+supprimant ce jeton. L'API utilise Passport pour valider la signature et
+l'expiration, puis relit l'utilisateur et ses droits en base. Les routes
+médecin doivent exiger le rôle `doctor`; seuls les profils `approved` sont
+autorisés.
+
+Les mots de passe gardent exactement leur casse et leurs caractères saisis.
+Le backend exige au moins 16 caractères, refuse les valeurs de plus de 72 octets
+UTF-8 et applique bcrypt avec un coût de 12.
+
+Les jetons de renouvellement, les sessions persistantes, la vérification
+d'email et la réinitialisation du mot de passe ne font pas partie du MVP. Aucune
+migration de refresh tokens n'est incluse dans le schéma actuel.
+
 ## Administrateur initial
 
 Le seed crée le premier compte administrateur sans lancer de migration ni activer

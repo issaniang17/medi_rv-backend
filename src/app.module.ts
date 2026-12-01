@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { buildTypeOrmOptions } from './config/database.config.js';
 import { validateEnv } from './config/env.validation.js';
+import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
 
 @Module({
@@ -15,6 +16,7 @@ import { HealthModule } from './health/health.module.js';
       inject: [ConfigService],
       useFactory: buildTypeOrmOptions,
     }),
+    AuthModule,
     HealthModule,
   ],
 })

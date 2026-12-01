@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { DataSource, type QueryRunner } from 'typeorm';
 import {
@@ -13,7 +14,10 @@ import { InitialSchema1796083200000 } from '../src/database/migrations/179608320
 import { RenameDatabaseColumnsToCamelCase1796083201001 } from '../src/database/migrations/1796083201001-RenameDatabaseColumnsToCamelCase.js';
 
 const databaseName = 'medirdv_test';
-const migrationName = 'InitialSchema1796083200000';
+const expectedMigrations = [
+  'InitialSchema1796083200000',
+  'RenameDatabaseColumnsToCamelCase1796083201001',
+];
 const expectedTables = [
   'appointments',
   'doctor_availabilities',
@@ -25,7 +29,8 @@ const expectedTables = [
   'typeorm_migrations',
 ].sort();
 
-type AppointmentStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
+type AppointmentStatus =
+  'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
 
 let dataSource: DataSource | undefined;
 let queryRunner: QueryRunner | undefined;
@@ -38,19 +43,27 @@ let serviceBId: string;
 function createTestDataSource(): DataSource {
   const connectionString = process.env.MEDIRDV_TEST_DATABASE_URL;
   if (!connectionString) {
-    throw new Error('MEDIRDV_TEST_DATABASE_URL doit pointer vers la base locale medirdv_test.');
+    throw new Error(
+      'MEDIRDV_TEST_DATABASE_URL doit pointer vers la base locale medirdv_test.',
+    );
   }
 
   const url = new URL(connectionString);
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  const localHosts = new Set(['127.0.0.1', '::1', 'localhost']);
-  const parsedDatabaseName = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+  const localHosts = new Set(['127.0.0.1', 'localhost']);
+  const parsedDatabaseName = decodeURIComponent(
+    url.pathname.replace(/^\/+/, ''),
+  );
 
   if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
-    throw new Error('MEDIRDV_TEST_DATABASE_URL doit utiliser le protocole PostgreSQL.');
+    throw new Error(
+      'MEDIRDV_TEST_DATABASE_URL doit utiliser le protocole PostgreSQL.',
+    );
   }
   if (!localHosts.has(host) || parsedDatabaseName !== databaseName) {
-    throw new Error('Refus de connexion : seule la base locale medirdv_test est autorisée.');
+    throw new Error(
+      'Refus de connexion : seule la base locale medirdv_test est autorisée.',
+    );
   }
   if (
     url.searchParams.has('host') ||
@@ -58,10 +71,14 @@ function createTestDataSource(): DataSource {
     url.searchParams.has('database') ||
     url.searchParams.has('dbname')
   ) {
-    throw new Error('Les paramètres de connexion alternatifs ne sont pas autorisés pour ce test.');
+    throw new Error(
+      'Les paramètres de connexion alternatifs ne sont pas autorisés pour ce test.',
+    );
   }
   if (!url.username || !url.password) {
-    throw new Error('MEDIRDV_TEST_DATABASE_URL doit contenir les identifiants du compte de test.');
+    throw new Error(
+      'MEDIRDV_TEST_DATABASE_URL doit contenir les identifiants du compte de test.',
+    );
   }
 
   return new DataSource({
@@ -128,7 +145,9 @@ async function expectPostgresError(
 
   if (!failed) {
     await runner.query(`RELEASE SAVEPOINT ${savepoint}`);
-    throw new Error(`Expected PostgreSQL error ${expectedCode}, but the statement succeeded.`);
+    throw new Error(
+      `Expected PostgreSQL error ${expectedCode}, but the statement succeeded.`,
+    );
   }
 
   await runner.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
@@ -140,18 +159,34 @@ async function createUser(runner: QueryRunner, label: string): Promise<string> {
   const rows = await runner.query(
     `INSERT INTO "users" ("firstName", "lastName", "email", "password", "phone")
      VALUES ($1, $2, $3, $4, $5) RETURNING "id"`,
-    [label, 'Test', `${label}-${randomUUID()}@example.test`, 'not-a-real-password', '0000000000'],
+    [
+      label,
+      'Test',
+      `${label}-${randomUUID()}@example.test`,
+      'not-a-real-password',
+      '0000000000',
+    ],
   );
   return String(rows[0].id);
 }
 
-async function createDoctor(runner: QueryRunner, label: string): Promise<string> {
+async function createDoctor(
+  runner: QueryRunner,
+  label: string,
+): Promise<string> {
   const userId = await createUser(runner, label);
   const rows = await runner.query(
     `INSERT INTO "doctors" (
        "userId", "specialty", "professionalNumber", "address", "city", "establishmentName"
      ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING "id"`,
-    [userId, 'Test', `PRO-${randomUUID()}`, 'Test address', 'Dakar', 'Test clinic'],
+    [
+      userId,
+      'Test',
+      `PRO-${randomUUID()}`,
+      'Test address',
+      'Dakar',
+      'Test clinic',
+    ],
   );
   return String(rows[0].id);
 }
@@ -212,7 +247,17 @@ async function insertAppointment(
        ("patientId", "doctorId", "serviceId", "date", "startTime", "endTime",
         "priceAtBooking", "reason", "status")
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [patientId, doctorId, serviceId, date, startTime, endTime, 5000, 'Integration test', status],
+    [
+      patientId,
+      doctorId,
+      serviceId,
+      date,
+      startTime,
+      endTime,
+      5000,
+      'Integration test',
+      status,
+    ],
   );
 }
 
@@ -229,7 +274,9 @@ beforeAll(async () => {
   const existingTables = await dataSource.query(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
   );
-  const tableNames = existingTables.map((row: { tablename: string }) => row.tablename);
+  const tableNames = existingTables.map(
+    (row: { tablename: string }) => row.tablename,
+  );
 
   if (tableNames.length > 0) {
     if (JSON.stringify(tableNames) !== JSON.stringify(expectedTables)) {
@@ -239,17 +286,29 @@ beforeAll(async () => {
     }
 
     const applied = await dataSource.query(
-      `SELECT "name" FROM "typeorm_migrations" WHERE "name" = $1`,
-      [migrationName],
+      `SELECT "name" FROM "typeorm_migrations" WHERE "name" = ANY($1::text[])`,
+      [expectedMigrations],
     );
-    if (applied.length !== 1) {
+    if (
+      applied.length !== expectedMigrations.length ||
+      !expectedMigrations.every((name) =>
+        applied.some((row: { name: string }) => row.name === name),
+      )
+    ) {
       throw new Error(
-        'La base contient déjà des tables mais la migration initiale n’est pas enregistrée; aucun reset ne sera effectué.',
+        'La base contient des tables mais ses migrations attendues ne sont pas toutes enregistrées; aucun reset ne sera effectué.',
       );
     }
   }
 
   await dataSource.runMigrations({ transaction: 'all' });
+
+  const appliedMigrations = await dataSource.query(
+    `SELECT "name" FROM "typeorm_migrations" ORDER BY "name"`,
+  );
+  expect(
+    appliedMigrations.map((row: { name: string }) => row.name).sort(),
+  ).toEqual([...expectedMigrations].sort());
 
   queryRunner = dataSource.createQueryRunner();
   await queryRunner.connect();
@@ -277,11 +336,27 @@ afterAll(async () => {
 describe('PostgreSQL initial migration constraints', () => {
   it('enforces availability, unavailability, appointment, and composite foreign-key rules', async () => {
     if (!queryRunner) {
-      throw new Error('The local PostgreSQL test connection is not initialized.');
+      throw new Error(
+        'The local PostgreSQL test connection is not initialized.',
+      );
     }
 
-    await insertUnavailability(queryRunner, doctorAId, '2035-01-01', false, '09:00', '10:00');
-    await insertUnavailability(queryRunner, doctorAId, '2035-01-01', false, '10:00', '11:00');
+    await insertUnavailability(
+      queryRunner,
+      doctorAId,
+      '2035-01-01',
+      false,
+      '09:00',
+      '10:00',
+    );
+    await insertUnavailability(
+      queryRunner,
+      doctorAId,
+      '2035-01-01',
+      false,
+      '10:00',
+      '11:00',
+    );
     await expectPostgresError(
       queryRunner,
       `INSERT INTO "doctor_unavailabilities"
@@ -310,8 +385,22 @@ describe('PostgreSQL initial migration constraints', () => {
       '23P01',
     );
 
-    await insertUnavailability(queryRunner, doctorAId, '2035-01-04', false, '09:00', '10:00');
-    await insertUnavailability(queryRunner, doctorBId, '2035-01-04', false, '09:00', '10:00');
+    await insertUnavailability(
+      queryRunner,
+      doctorAId,
+      '2035-01-04',
+      false,
+      '09:00',
+      '10:00',
+    );
+    await insertUnavailability(
+      queryRunner,
+      doctorBId,
+      '2035-01-04',
+      false,
+      '09:00',
+      '10:00',
+    );
 
     await insertAvailability(queryRunner, doctorAId, '09:00', '10:00');
     await insertAvailability(queryRunner, doctorAId, '10:00', '11:00');
@@ -336,7 +425,17 @@ describe('PostgreSQL initial migration constraints', () => {
          ("patientId", "doctorId", "serviceId", "date", "startTime", "endTime",
           "priceAtBooking", "reason", "status")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [patientId, doctorAId, serviceAId, '2035-04-01', '09:30', '10:30', 5000, 'Conflict', 'accepted'],
+      [
+        patientId,
+        doctorAId,
+        serviceAId,
+        '2035-04-01',
+        '09:30',
+        '10:30',
+        5000,
+        'Conflict',
+        'accepted',
+      ],
       '23P01',
     );
 
@@ -353,14 +452,36 @@ describe('PostgreSQL initial migration constraints', () => {
          ("patientId", "doctorId", "serviceId", "date", "startTime", "endTime",
           "priceAtBooking", "reason", "status")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [patientId, doctorAId, serviceAId, '2035-04-02', '09:30', '10:30', 5000, 'Conflict', 'pending'],
+      [
+        patientId,
+        doctorAId,
+        serviceAId,
+        '2035-04-02',
+        '09:30',
+        '10:30',
+        5000,
+        'Conflict',
+        'pending',
+      ],
       '23P01',
     );
 
     for (const status of ['rejected', 'cancelled', 'completed'] as const) {
-      await insertAppointment(queryRunner, '2035-04-03', '09:00', '10:00', status);
+      await insertAppointment(
+        queryRunner,
+        '2035-04-03',
+        '09:00',
+        '10:00',
+        status,
+      );
     }
-    await insertAppointment(queryRunner, '2035-04-03', '09:30', '10:30', 'pending');
+    await insertAppointment(
+      queryRunner,
+      '2035-04-03',
+      '09:30',
+      '10:30',
+      'pending',
+    );
 
     await expectPostgresError(
       queryRunner,
@@ -368,7 +489,17 @@ describe('PostgreSQL initial migration constraints', () => {
          ("patientId", "doctorId", "serviceId", "date", "startTime", "endTime",
           "priceAtBooking", "reason", "status")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [patientId, doctorAId, serviceBId, '2035-04-04', '09:00', '10:00', 5000, 'Wrong doctor', 'pending'],
+      [
+        patientId,
+        doctorAId,
+        serviceBId,
+        '2035-04-04',
+        '09:00',
+        '10:00',
+        5000,
+        'Wrong doctor',
+        'pending',
+      ],
       '23503',
     );
   });

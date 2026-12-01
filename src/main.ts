@@ -12,13 +12,16 @@ async function bootstrap(): Promise<void> {
 
   app.enableCors({
     origin: configService.get<string>('CORS_ORIGIN', 'http://localhost:5173'),
-    credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
   const port = configService.get<number>('PORT', 3000);
   await app.listen(port);
 
-  Logger.log(`API MediRDV démarrée sur http://localhost:${port}/api/v1`, 'Bootstrap');
+  Logger.log(
+    `API MediRDV démarrée sur http://localhost:${port}/api/v1`,
+    'Bootstrap',
+  );
 }
 
 await bootstrap();

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import bcrypt from 'bcrypt';
+import { hashPassword } from '../../common/security/password-hasher.js';
 import {
   createFirstAdmin,
   readAdminSeedConfig,
@@ -14,9 +14,7 @@ async function main(): Promise<void> {
   const store = new TypeOrmAdminUserStore(AppDataSource);
 
   const result = await withDataSource(AppDataSource, () =>
-    createFirstAdmin(store, config, (password, rounds) =>
-      bcrypt.hash(password, rounds),
-    ),
+    createFirstAdmin(store, config, hashPassword),
   );
 
   console.info(

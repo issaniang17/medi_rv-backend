@@ -14,12 +14,16 @@ import {
   User,
 } from './entities/index.js';
 
-const environment = validateEnv(process.env);
+const environment = validateEnv(process.env, { requireJwtSecret: false });
 const databaseUrl =
-  typeof environment.DATABASE_URL === 'string' ? environment.DATABASE_URL.trim() : '';
+  typeof environment.DATABASE_URL === 'string'
+    ? environment.DATABASE_URL.trim()
+    : '';
 
 if (!databaseUrl) {
-  throw new Error('DATABASE_URL est requise pour exécuter les migrations TypeORM.');
+  throw new Error(
+    'DATABASE_URL est requise pour exécuter les migrations TypeORM.',
+  );
 }
 
 const databaseDirectory = dirname(fileURLToPath(import.meta.url));
