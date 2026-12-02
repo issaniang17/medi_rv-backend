@@ -1,4 +1,9 @@
-import { Controller, Get, INestApplication } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  INestApplication,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
@@ -43,6 +48,8 @@ describe('Doctor applications API authorization (e2e)', () => {
   let jwt: JwtService;
   let doctorStatus: DoctorStatus;
   let doctorsServiceMock: {
+    listPublicDoctors: ReturnType<typeof vi.fn>;
+    getPublicDoctor: ReturnType<typeof vi.fn>;
     submitApplication: ReturnType<typeof vi.fn>;
     listApplications: ReturnType<typeof vi.fn>;
     updateApplicationStatus: ReturnType<typeof vi.fn>;
@@ -100,6 +107,14 @@ describe('Doctor applications API authorization (e2e)', () => {
       ),
     };
     doctorsServiceMock = {
+      listPublicDoctors: vi.fn().mockResolvedValue({
+        data: [],
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+      }),
+      getPublicDoctor: vi.fn(),
       submitApplication: vi.fn().mockResolvedValue({
         account: { id: 'new-user-id', email: 'new-doctor@example.test' },
         profile: { id: 'new-doctor-id', status: DoctorStatus.PENDING },
@@ -158,16 +173,91 @@ describe('Doctor applications API authorization (e2e)', () => {
     await app?.close();
   });
 
-  async function bearer(
-    userId: string,
-    roleClaim?: UserRole,
-  ): Promise<string> {
+  async function bearer(userId: string, roleClaim?: UserRole): Promise<string> {
     const token = await jwt.signAsync({
       sub: userId,
       ...(roleClaim ? { role: roleClaim } : {}),
     });
     return `Bearer ${token}`;
   }
+
+  it('serves the public catalogue without a JWT and validates filters and IDs', async () => {
+    const publicDoctor = {
+      id: ids.profile,
+      firstName: 'Awa',
+      lastName: 'Diallo',
+      specialty: 'Cardiology',
+      professionalNumber: 'PRO-123',
+      city: 'Dakar',
+      establishmentName: 'Medi Clinic',
+      address: '1 Medical Road',
+      phone: '+221000000000',
+    };
+    doctorsServiceMock.listPublicDoctors.mockResolvedValueOnce({
+      data: [publicDoctor],
+      page: 2,
+      limit: 5,
+      total: 6,
+      totalPages: 2,
+    });
+
+    const listResponse = await request(app.getHttpServer())
+      .get('/api/v1/doctors')
+      .query({
+        search: ' Awa ',
+        city: 'Dakar',
+        specialty: 'Cardiology',
+        page: '2',
+        limit: '5',
+      })
+      .expect(200);
+
+    expect(listResponse.body).toEqual({
+      data: [publicDoctor],
+      page: 2,
+      limit: 5,
+      total: 6,
+      totalPages: 2,
+    });
+    expect(listResponse.body.data[0]).not.toHaveProperty('email');
+    expect(listResponse.body.data[0]).not.toHaveProperty('password');
+    expect(listResponse.body.data[0]).not.toHaveProperty('rejectionReason');
+    expect(doctorsServiceMock.listPublicDoctors).toHaveBeenCalledWith(
+      expect.objectContaining({
+        search: 'Awa',
+        city: 'Dakar',
+        specialty: 'Cardiology',
+        page: 2,
+        limit: 5,
+      }),
+    );
+
+    doctorsServiceMock.getPublicDoctor.mockResolvedValueOnce(publicDoctor);
+    const detailResponse = await request(app.getHttpServer())
+      .get(`/api/v1/doctors/${ids.profile}`)
+      .expect(200);
+    expect(detailResponse.body).toEqual(publicDoctor);
+    expect(doctorsServiceMock.getPublicDoctor).toHaveBeenCalledWith(
+      ids.profile,
+    );
+
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors?page=0')
+      .expect(400);
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors?limit=51')
+      .expect(400);
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors/not-a-uuid')
+      .expect(400);
+
+    doctorsServiceMock.getPublicDoctor.mockRejectedValueOnce(
+      new NotFoundException('Médecin introuvable.'),
+    );
+    await request(app.getHttpServer())
+      .get(`/api/v1/doctors/${ids.profile}`)
+      .expect(404);
+  });
 
   it('accepts a public application but rejects client-supplied role and status', async () => {
     const application = {

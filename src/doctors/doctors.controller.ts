@@ -18,11 +18,34 @@ import { CreateDoctorApplicationDto } from './dto/create-doctor-application.dto.
 import { ListDoctorApplicationsDto } from './dto/list-doctor-applications.dto.js';
 import { UpdateDoctorApplicationStatusDto } from './dto/update-doctor-application-status.dto.js';
 import type { DoctorApplicationResponse } from './doctor-application.types.js';
+import { ListPublicDoctorsDto } from './dto/list-public-doctors.dto.js';
+import type {
+  PublicDoctorListResponse,
+  PublicDoctorResponse,
+} from './public-doctor.types.js';
 import { DoctorsService } from './doctors.service.js';
 
 @Controller('doctors')
 export class DoctorsController {
   constructor(private readonly doctorsService: DoctorsService) {}
+
+  @Public()
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  listPublicDoctors(
+    @Query() query: ListPublicDoctorsDto,
+  ): Promise<PublicDoctorListResponse> {
+    return this.doctorsService.listPublicDoctors(query);
+  }
+
+  @Public()
+  @Get(':doctorId')
+  @HttpCode(HttpStatus.OK)
+  getPublicDoctor(
+    @Param('doctorId', new ParseUUIDPipe({ version: '4' })) doctorId: string,
+  ): Promise<PublicDoctorResponse> {
+    return this.doctorsService.getPublicDoctor(doctorId);
+  }
 
   @Public()
   @Post('applications')

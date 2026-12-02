@@ -1,11 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
+  InternalServerErrorException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Repository, SelectQueryBuilder } from 'typeorm';
 import { isPostgresUniqueViolation } from '../common/is-postgres-unique-violation.js';
 import { normalizeEmail } from '../common/normalize-email.js';
 import {
@@ -17,8 +18,13 @@ import { Doctor } from '../database/entities/doctor.entity.js';
 import { User } from '../database/entities/user.entity.js';
 import { DoctorStatus, UserRole } from '../database/enums/index.js';
 import { CreateDoctorApplicationDto } from './dto/create-doctor-application.dto.js';
+import { ListPublicDoctorsDto } from './dto/list-public-doctors.dto.js';
 import { UpdateDoctorApplicationStatusDto } from './dto/update-doctor-application-status.dto.js';
 import type { DoctorApplicationResponse } from './doctor-application.types.js';
+import type {
+  PublicDoctorListResponse,
+  PublicDoctorResponse,
+} from './public-doctor.types.js';
 
 @Injectable()
 export class DoctorsService {
@@ -27,6 +33,58 @@ export class DoctorsService {
     @InjectRepository(Doctor)
     private readonly doctors: Repository<Doctor>,
   ) {}
+
+  async listPublicDoctors(
+    query: ListPublicDoctorsDto,
+  ): Promise<PublicDoctorListResponse> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const doctorsQuery = this.publicDoctorsQuery();
+
+    if (query.search) {
+      const escapedSearch = query.search.replace(/[\\%_]/g, '\\$&');
+      doctorsQuery.andWhere(
+        '(user.firstName ILIKE :search OR user.lastName ILIKE :search)',
+        { search: `%${escapedSearch}%` },
+      );
+    }
+    if (query.city) {
+      doctorsQuery.andWhere('LOWER(doctor.city) = LOWER(:city)', {
+        city: query.city,
+      });
+    }
+    if (query.specialty) {
+      doctorsQuery.andWhere('LOWER(doctor.specialty) = LOWER(:specialty)', {
+        specialty: query.specialty,
+      });
+    }
+
+    const [doctors, total] = await doctorsQuery
+      .orderBy('user.lastName', 'ASC')
+      .addOrderBy('user.firstName', 'ASC')
+      .addOrderBy('doctor.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data: doctors.map((doctor) => this.toPublicDoctor(doctor)),
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getPublicDoctor(doctorId: string): Promise<PublicDoctorResponse> {
+    const doctor = await this.publicDoctorsQuery()
+      .andWhere('doctor.id = :doctorId', { doctorId })
+      .getOne();
+    if (!doctor) {
+      throw new NotFoundException('Médecin introuvable.');
+    }
+    return this.toPublicDoctor(doctor);
+  }
 
   async submitApplication(
     input: CreateDoctorApplicationDto,
@@ -226,6 +284,48 @@ export class DoctorsService {
       );
     }
     return doctor.user;
+  }
+
+  private publicDoctorsQuery(): SelectQueryBuilder<Doctor> {
+    return this.doctors
+      .createQueryBuilder('doctor')
+      .innerJoinAndSelect('doctor.user', 'user')
+      .where('doctor.status = :approvedStatus', {
+        approvedStatus: DoctorStatus.APPROVED,
+      })
+      .andWhere('user.isActive = :isActive', { isActive: true })
+      .select([
+        'doctor.id',
+        'doctor.specialty',
+        'doctor.professionalNumber',
+        'doctor.city',
+        'doctor.establishmentName',
+        'doctor.address',
+        'user.id',
+        'user.firstName',
+        'user.lastName',
+        'user.phone',
+      ]);
+  }
+
+  private toPublicDoctor(doctor: Doctor): PublicDoctorResponse {
+    if (!doctor.user) {
+      throw new InternalServerErrorException(
+        'Le profil médecin ne possède pas de compte utilisateur associé.',
+      );
+    }
+
+    return {
+      id: doctor.id,
+      firstName: doctor.user.firstName,
+      lastName: doctor.user.lastName,
+      specialty: doctor.specialty,
+      professionalNumber: doctor.professionalNumber,
+      city: doctor.city,
+      establishmentName: doctor.establishmentName,
+      address: doctor.address,
+      phone: doctor.user.phone,
+    };
   }
 
   private toApplicationResponse(

@@ -8,6 +8,7 @@ import { Doctor } from '../database/entities/doctor.entity.js';
 import { User } from '../database/entities/user.entity.js';
 import { DoctorStatus, UserRole } from '../database/enums/index.js';
 import { CreateDoctorApplicationDto } from './dto/create-doctor-application.dto.js';
+import { ListPublicDoctorsDto } from './dto/list-public-doctors.dto.js';
 import { UpdateDoctorApplicationStatusDto } from './dto/update-doctor-application-status.dto.js';
 import { DoctorsService } from './doctors.service.js';
 
@@ -55,6 +56,7 @@ function createHarness({
     })),
   };
   const doctors = {
+    createQueryBuilder: vi.fn(),
     find: vi.fn().mockResolvedValue([]),
     findOne: vi.fn(async (options: { where: Record<string, unknown> }) => {
       if ('professionalNumber' in options.where) {
@@ -72,6 +74,19 @@ function createHarness({
       ...values,
     })),
   };
+  const publicQueryBuilder = {
+    innerJoinAndSelect: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
+    skip: vi.fn().mockReturnThis(),
+    take: vi.fn().mockReturnThis(),
+    getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
+    getOne: vi.fn().mockResolvedValue(null),
+  };
+  doctors.createQueryBuilder.mockReturnValue(publicQueryBuilder);
   const manager = {
     getRepository: vi.fn((entity: unknown) =>
       entity === User ? users : doctors,
@@ -101,12 +116,160 @@ function createHarness({
     manager,
     users,
     doctors,
+    publicQueryBuilder,
     queryBuilder,
     wasRolledBack: () => transactionRolledBack,
   };
 }
 
 describe('DoctorsService', () => {
+  it('lists only approved active doctors with safe fields, filters and pagination', async () => {
+    const { service, publicQueryBuilder } = createHarness();
+    publicQueryBuilder.getManyAndCount.mockResolvedValue([
+      [
+        {
+          id: 'doctor-id',
+          specialty: 'Cardiology',
+          professionalNumber: 'PRO-123',
+          city: 'Dakar',
+          establishmentName: 'Medi Clinic',
+          address: '1 Medical Road',
+          status: DoctorStatus.APPROVED,
+          rejectionReason: 'Must stay private',
+          user: {
+            id: 'user-id',
+            firstName: 'Awa',
+            lastName: 'Diallo',
+            email: 'private@example.test',
+            password: 'stored-hash',
+            phone: '+221000000000',
+            role: UserRole.DOCTOR,
+            isActive: true,
+          },
+        } as Doctor,
+      ],
+      1,
+    ]);
+
+    const result = await service.listPublicDoctors({
+      search: 'a_%',
+      city: 'Dakar',
+      specialty: 'Cardiology',
+      page: 2,
+      limit: 10,
+    } as ListPublicDoctorsDto);
+
+    expect(publicQueryBuilder.where).toHaveBeenCalledWith(
+      'doctor.status = :approvedStatus',
+      { approvedStatus: DoctorStatus.APPROVED },
+    );
+    expect(publicQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'user.isActive = :isActive',
+      { isActive: true },
+    );
+    expect(publicQueryBuilder.andWhere).toHaveBeenCalledWith(
+      '(user.firstName ILIKE :search OR user.lastName ILIKE :search)',
+      { search: '%a\\_\\%%' },
+    );
+    expect(publicQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'LOWER(doctor.city) = LOWER(:city)',
+      { city: 'Dakar' },
+    );
+    expect(publicQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'LOWER(doctor.specialty) = LOWER(:specialty)',
+      { specialty: 'Cardiology' },
+    );
+    expect(publicQueryBuilder.skip).toHaveBeenCalledWith(10);
+    expect(publicQueryBuilder.take).toHaveBeenCalledWith(10);
+    expect(result).toEqual({
+      data: [
+        {
+          id: 'doctor-id',
+          firstName: 'Awa',
+          lastName: 'Diallo',
+          specialty: 'Cardiology',
+          professionalNumber: 'PRO-123',
+          city: 'Dakar',
+          establishmentName: 'Medi Clinic',
+          address: '1 Medical Road',
+          phone: '+221000000000',
+        },
+      ],
+      page: 2,
+      limit: 10,
+      total: 1,
+      totalPages: 1,
+    });
+    expect(result.data[0]).not.toHaveProperty('email');
+    expect(result.data[0]).not.toHaveProperty('password');
+    expect(result.data[0]).not.toHaveProperty('rejectionReason');
+    expect(result.data[0]).not.toHaveProperty('isActive');
+    expect(result.data[0]).not.toHaveProperty('role');
+  });
+
+  it('uses the default catalogue pagination and hides unavailable doctors', async () => {
+    const { service, publicQueryBuilder } = createHarness();
+
+    const result = await service.listPublicDoctors({} as ListPublicDoctorsDto);
+    expect(result).toEqual({
+      data: [],
+      page: 1,
+      limit: 20,
+      total: 0,
+      totalPages: 0,
+    });
+    expect(publicQueryBuilder.skip).toHaveBeenCalledWith(0);
+    expect(publicQueryBuilder.take).toHaveBeenCalledWith(20);
+
+    await expect(
+      service.getPublicDoctor('hidden-doctor-id'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(publicQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'doctor.id = :doctorId',
+      { doctorId: 'hidden-doctor-id' },
+    );
+  });
+
+  it('maps an approved doctor detail to public fields only', async () => {
+    const { service, publicQueryBuilder } = createHarness();
+    publicQueryBuilder.getOne.mockResolvedValue({
+      id: 'doctor-id',
+      specialty: 'Cardiology',
+      professionalNumber: 'PRO-123',
+      city: 'Dakar',
+      establishmentName: 'Medi Clinic',
+      address: '1 Medical Road',
+      status: DoctorStatus.APPROVED,
+      rejectionReason: null,
+      user: {
+        firstName: 'Awa',
+        lastName: 'Diallo',
+        email: 'private@example.test',
+        password: 'stored-hash',
+        phone: '+221000000000',
+        role: UserRole.DOCTOR,
+        isActive: true,
+      },
+    } as Doctor);
+
+    const result = await service.getPublicDoctor('doctor-id');
+
+    expect(result).toEqual({
+      id: 'doctor-id',
+      firstName: 'Awa',
+      lastName: 'Diallo',
+      specialty: 'Cardiology',
+      professionalNumber: 'PRO-123',
+      city: 'Dakar',
+      establishmentName: 'Medi Clinic',
+      address: '1 Medical Road',
+      phone: '+221000000000',
+    });
+    expect(result).not.toHaveProperty('email');
+    expect(result).not.toHaveProperty('password');
+    expect(result).not.toHaveProperty('rejectionReason');
+  });
+
   it('creates a doctor account and pending profile atomically without returning its hash', async () => {
     const { service, users, doctors, dataSource } = createHarness();
 
