@@ -8,6 +8,7 @@ import { HealthModule } from './health/health.module.js';
 import { DoctorsModule } from './doctors/doctors.module.js';
 import { ServicesModule } from './services/services.module.js';
 import { AvailabilitiesModule } from './availabilities/availabilities.module.js';
+import { AppointmentsModule } from './appointments/appointments.module.js';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { AvailabilitiesModule } from './availabilities/availabilities.module.js'
     DoctorsModule,
     ServicesModule,
     AvailabilitiesModule,
+    AppointmentsModule,
     HealthModule,
   ],
 })

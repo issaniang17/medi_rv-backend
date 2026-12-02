@@ -184,6 +184,35 @@ colonne du mot de passe. Elle n'accepte pas le mot de passe en argument et ne
 journalise ni le mot de passe ni le hash. Supprimez la valeur temporaire de
 `ADMIN_NEW_PASSWORD` après l'opération.
 
+## Rendez-vous
+
+- `GET /api/v1/doctors/:doctorId/appointment-slots?serviceId=...&from=...&to=...`
+  est public. Les dates doivent former une période valide de 31 jours maximum.
+  Les débuts de créneau sont espacés de 30 minutes; la durée et le tarif
+  proviennent du service. Les absences et rendez-vous `pending` ou `accepted`
+  sont exclus. Les dates et heures suivent `Africa/Dakar`.
+- `POST /api/v1/appointments` est réservé au patient authentifié. Le corps
+  contient `serviceId`, `date`, `startTime` et `reason`. Le médecin, l'heure de
+  fin, le tarif historique et le statut `pending` sont déterminés par le serveur.
+- `GET /api/v1/appointments/me` liste les rendez-vous du patient connecté.
+- `GET /api/v1/doctors/me/appointments` liste ceux du médecin connecté.
+- `GET /api/v1/appointments/:appointmentId` est accessible uniquement au patient
+  propriétaire ou au médecin associé.
+- Le médecin associé peut appeler `PATCH /api/v1/appointments/:appointmentId/accept`,
+  `PATCH /api/v1/appointments/:appointmentId/reject`,
+  `PATCH /api/v1/appointments/:appointmentId/cancel` ou
+  `PATCH /api/v1/appointments/:appointmentId/complete`. Le refus ne prend pas de
+  motif dans ce MVP. Le médecin peut annuler un rendez-vous `pending` ou
+  `accepted`; il ne peut terminer un rendez-vous qu'après son heure de fin.
+- Le patient peut appeler `PATCH /api/v1/appointments/:appointmentId/cancel`.
+  Un rendez-vous `pending` peut être annulé à tout moment; un rendez-vous
+  `accepted` peut l'être jusqu'à 24 heures avant son début.
+
+La création et les changements de statut sont transactionnels. La réservation
+verrouille le profil médecin comme le module Disponibilités, puis s'appuie aussi
+sur la contrainte PostgreSQL d'exclusion des chevauchements. Une réservation
+devenue concurrentiellement indisponible renvoie `409 Conflict`.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
