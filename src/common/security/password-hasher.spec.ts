@@ -20,9 +20,10 @@ describe('password hashing', () => {
     const maximumAsciiPassword = 'a'.repeat(BCRYPT_MAX_PASSWORD_BYTES);
     expect(() => validateNewPassword(maximumAsciiPassword)).not.toThrow();
     expect(() => validateNewPassword('é'.repeat(37))).toThrow('72 octets');
-    expect(() => validateNewPassword('short')).toThrow('16 caractères');
+    expect(() => validateNewPassword('1234567')).toThrow('8 caractères');
+    expect(() => validateNewPassword('12345678')).not.toThrow();
     expect(() => validateNewPassword('                ')).toThrow(
-      '16 caractères',
+      '8 caractères',
     );
   });
 });
