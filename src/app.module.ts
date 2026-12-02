@@ -6,6 +6,7 @@ import { validateEnv } from './config/env.validation.js';
 import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
 import { DoctorsModule } from './doctors/doctors.module.js';
+import { ServicesModule } from './services/services.module.js';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { DoctorsModule } from './doctors/doctors.module.js';
     }),
     AuthModule,
     DoctorsModule,
+    ServicesModule,
     HealthModule,
   ],
 })

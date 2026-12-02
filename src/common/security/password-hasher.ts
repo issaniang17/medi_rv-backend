@@ -12,7 +12,7 @@ export function validateNewPassword(password: string): void {
   // Le mot de passe est seulement vérifié ici : il n'est jamais nettoyé ni mis en minuscules.
   if (password.trim().length === 0 || Array.from(password).length < 8) {
     throw new InvalidPasswordError(
-      'Le mot de passe doit contenir au moins 16 caractères.',
+      'Le mot de passe doit contenir au moins 8 caractères.',
     );
   }
   if (Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_PASSWORD_BYTES) {

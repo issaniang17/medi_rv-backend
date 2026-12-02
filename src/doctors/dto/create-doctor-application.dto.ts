@@ -28,7 +28,7 @@ export class CreateDoctorApplicationDto {
   email: string;
 
   @IsString()
-  @MinLength(16)
+  @MinLength(8)
   password: string;
 
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
