@@ -503,4 +503,55 @@ describe('PostgreSQL initial migration constraints', () => {
       '23503',
     );
   });
+
+  it('preserves booking prices and restricts deletion of referenced services', async () => {
+    if (!queryRunner) {
+      throw new Error(
+        'The local PostgreSQL test connection is not initialized.',
+      );
+    }
+
+    const unbookedServiceId = await createService(
+      queryRunner,
+      doctorAId,
+      'Unbooked service',
+    );
+    const deleted = await queryRunner.query(
+      `DELETE FROM "services" WHERE "id" = $1 RETURNING "id"`,
+      [unbookedServiceId],
+    );
+    expect(deleted).toHaveLength(1);
+
+    await insertAppointment(
+      queryRunner,
+      '2035-05-01',
+      '09:00',
+      '09:30',
+      'pending',
+      doctorAId,
+      serviceAId,
+    );
+    await queryRunner.query(
+      `UPDATE "services" SET "price" = $1 WHERE "id" = $2`,
+      [20000, serviceAId],
+    );
+    const historicalPrices = await queryRunner.query(
+      `SELECT appointments."priceAtBooking", services."price"
+       FROM "appointments"
+       INNER JOIN "services" ON services."id" = appointments."serviceId"
+       WHERE appointments."date" = $1 AND appointments."serviceId" = $2`,
+      ['2035-05-01', serviceAId],
+    );
+    expect(historicalPrices[0]).toMatchObject({
+      priceAtBooking: 5000,
+      price: 20000,
+    });
+
+    await expectPostgresError(
+      queryRunner,
+      `DELETE FROM "services" WHERE "id" = $1`,
+      [serviceAId],
+      '23503',
+    );
+  });
 });

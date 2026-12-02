@@ -7,6 +7,7 @@ import { Repository } from 'typeorm';
 import { Doctor } from '../../database/entities/doctor.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { DoctorStatus, UserRole } from '../../database/enums/index.js';
+import { InactiveAccountException } from '../inactive-account.exception.js';
 import type { AuthPrincipal } from '../auth.types.js';
 
 interface AccessTokenPayload {
@@ -38,8 +39,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     // Recharger les droits à chaque requête empêche un ancien JWT de conserver un accès révoqué.
     const user = await this.users.findOne({ where: { id: payload.sub } });
-    if (!user || !user.isActive) {
+    if (!user) {
       throw new UnauthorizedException('Compte indisponible.');
+    }
+    if (!user.isActive) {
+      throw new InactiveAccountException();
     }
 
     let doctorStatus: DoctorStatus | null = null;
