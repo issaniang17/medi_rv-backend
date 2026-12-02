@@ -43,9 +43,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     let doctorStatus: DoctorStatus | null = null;
+    let rejectionReason: string | null = null;
     if (user.role === UserRole.DOCTOR) {
       const doctor = await this.doctors.findOne({ where: { userId: user.id } });
       doctorStatus = doctor?.status ?? null;
+      if (doctorStatus === DoctorStatus.REJECTED) {
+        rejectionReason = doctor?.rejectionReason ?? null;
+      }
     }
 
     return {
@@ -57,6 +61,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       role: user.role,
       isActive: user.isActive,
       doctorStatus,
+      rejectionReason,
     };
   }
 }

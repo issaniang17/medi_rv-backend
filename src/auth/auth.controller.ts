@@ -10,6 +10,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service.js';
 import type {
+  AuthenticatedProfile,
   AuthPrincipal,
   LoginResponse,
   PublicUser,
@@ -42,7 +43,7 @@ export class AuthController {
   @Get('me')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  me(@CurrentUser() user: AuthPrincipal): PublicUser {
+  me(@CurrentUser() user: AuthPrincipal): AuthenticatedProfile {
     return {
       id: user.id,
       email: user.email,
@@ -51,6 +52,7 @@ export class AuthController {
       phone: user.phone,
       role: user.role,
       doctorStatus: user.doctorStatus,
+      rejectionReason: user.rejectionReason,
     };
   }
 }

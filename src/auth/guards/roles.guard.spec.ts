@@ -31,6 +31,7 @@ describe('RolesGuard', () => {
       role: UserRole.PATIENT,
       isActive: true,
       doctorStatus: null,
+      rejectionReason: null,
     };
     const { guard, context } = createGuard(patient, [UserRole.ADMIN]);
 
@@ -47,6 +48,7 @@ describe('RolesGuard', () => {
       role: UserRole.DOCTOR,
       isActive: true,
       doctorStatus: DoctorStatus.PENDING,
+      rejectionReason: null,
     };
     const { guard, context } = createGuard(pendingDoctor, [UserRole.DOCTOR]);
 
@@ -63,6 +65,7 @@ describe('RolesGuard', () => {
       role: UserRole.DOCTOR,
       isActive: true,
       doctorStatus: DoctorStatus.APPROVED,
+      rejectionReason: null,
     };
     const { guard, context } = createGuard(approvedDoctor, [UserRole.DOCTOR]);
 
