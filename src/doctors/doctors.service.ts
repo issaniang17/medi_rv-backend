@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   InternalServerErrorException,
   Injectable,
   NotFoundException,
@@ -25,6 +26,7 @@ import type {
   PublicDoctorListResponse,
   PublicDoctorResponse,
 } from './public-doctor.types.js';
+import type { DoctorProfileResponse } from './doctor-profile.types.js';
 
 @Injectable()
 export class DoctorsService {
@@ -33,6 +35,45 @@ export class DoctorsService {
     @InjectRepository(Doctor)
     private readonly doctors: Repository<Doctor>,
   ) {}
+
+  async getMyProfile(userId: string): Promise<DoctorProfileResponse> {
+    const doctor = await this.doctors.findOne({
+      where: { userId },
+      relations: { user: true },
+      select: {
+        id: true,
+        userId: true,
+        specialty: true,
+        professionalNumber: true,
+        address: true,
+        city: true,
+        establishmentName: true,
+        status: true,
+        user: { id: true, isActive: true },
+      },
+    });
+
+    if (!doctor) {
+      throw new NotFoundException('Profil médecin introuvable.');
+    }
+    if (
+      doctor.status !== DoctorStatus.APPROVED ||
+      !doctor.user?.isActive
+    ) {
+      throw new ForbiddenException(
+        'Un compte médecin actif et approuvé est requis.',
+      );
+    }
+
+    return {
+      doctorId: doctor.id,
+      specialty: doctor.specialty,
+      professionalNumber: doctor.professionalNumber,
+      address: doctor.address,
+      city: doctor.city,
+      establishmentName: doctor.establishmentName,
+    };
+  }
 
   async listPublicDoctors(
     query: ListPublicDoctorsDto,

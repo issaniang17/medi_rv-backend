@@ -1,5 +1,6 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   INestApplication,
   NotFoundException,
@@ -47,8 +48,10 @@ describe('Doctor applications API authorization (e2e)', () => {
   let app: INestApplication;
   let jwt: JwtService;
   let doctorStatus: DoctorStatus;
+  let doctorProfileExists = true;
   let doctorsServiceMock: {
     listPublicDoctors: ReturnType<typeof vi.fn>;
+    getMyProfile: ReturnType<typeof vi.fn>;
     getPublicDoctor: ReturnType<typeof vi.fn>;
     submitApplication: ReturnType<typeof vi.fn>;
     listApplications: ReturnType<typeof vi.fn>;
@@ -95,7 +98,7 @@ describe('Doctor applications API authorization (e2e)', () => {
     const doctorRepository = {
       findOne: vi.fn(({ where }: { where: { userId: string } }) =>
         Promise.resolve(
-          where.userId === ids.doctor
+          where.userId === ids.doctor && doctorProfileExists
             ? {
                 id: ids.profile,
                 userId: ids.doctor,
@@ -113,6 +116,28 @@ describe('Doctor applications API authorization (e2e)', () => {
         limit: 20,
         total: 0,
         totalPages: 0,
+      }),
+      getMyProfile: vi.fn((userId: string) => {
+        if (userId !== ids.doctor || !doctorProfileExists) {
+          return Promise.reject(
+            new NotFoundException('Profil médecin introuvable.'),
+          );
+        }
+        if (doctorStatus !== DoctorStatus.APPROVED) {
+          return Promise.reject(
+            new ForbiddenException(
+              'Un compte médecin actif et approuvé est requis.',
+            ),
+          );
+        }
+        return Promise.resolve({
+          doctorId: ids.profile,
+          specialty: 'Cardiology',
+          professionalNumber: 'PRO-123',
+          address: '1 Medical Road',
+          city: 'Dakar',
+          establishmentName: 'Medi Clinic',
+        });
       }),
       getPublicDoctor: vi.fn(),
       submitApplication: vi.fn().mockResolvedValue({
@@ -363,5 +388,61 @@ describe('Doctor applications API authorization (e2e)', () => {
       .get('/api/v1/_approved-doctor-test')
       .set('Authorization', await bearer(ids.doctor))
       .expect(200);
+  });
+
+  it('serves only the authenticated approved doctor profile at /doctors/me', async () => {
+    doctorProfileExists = true;
+    doctorStatus = DoctorStatus.PENDING;
+
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors/me')
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors/me')
+      .set('Authorization', await bearer(ids.patient))
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors/me')
+      .set('Authorization', await bearer(ids.doctor))
+      .expect(403);
+
+    doctorStatus = DoctorStatus.REJECTED;
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors/me')
+      .set('Authorization', await bearer(ids.doctor))
+      .expect(403);
+
+    doctorStatus = DoctorStatus.APPROVED;
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/doctors/me')
+      .set('Authorization', await bearer(ids.doctor))
+      .expect(200);
+
+    expect(response.body).toEqual({
+      doctorId: ids.profile,
+      specialty: 'Cardiology',
+      professionalNumber: 'PRO-123',
+      address: '1 Medical Road',
+      city: 'Dakar',
+      establishmentName: 'Medi Clinic',
+    });
+    expect(doctorsServiceMock.getMyProfile).toHaveBeenLastCalledWith(ids.doctor);
+
+    doctorProfileExists = false;
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors/me')
+      .set('Authorization', await bearer(ids.doctor))
+      .expect(404);
+
+    doctorProfileExists = true;
+    const doctorUser = users.get(ids.doctor)!;
+    doctorUser.isActive = false;
+    await request(app.getHttpServer())
+      .get('/api/v1/doctors/me')
+      .set('Authorization', await bearer(ids.doctor))
+      .expect(403);
+    doctorUser.isActive = true;
   });
 });
