@@ -11,8 +11,12 @@ import {
   Query,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { DoctorApprovalCheckedInService } from '../auth/decorators/doctor-approval-checked-in-service.decorator.js';
+import { InactiveAccountForbidden } from '../auth/decorators/inactive-account-forbidden.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { Public } from '../auth/decorators/public.decorator.js';
+import type { AuthPrincipal } from '../auth/auth.types.js';
 import { UserRole } from '../database/enums/index.js';
 import { CreateDoctorApplicationDto } from './dto/create-doctor-application.dto.js';
 import { ListDoctorApplicationsDto } from './dto/list-doctor-applications.dto.js';
@@ -23,11 +27,23 @@ import type {
   PublicDoctorListResponse,
   PublicDoctorResponse,
 } from './public-doctor.types.js';
+import type { DoctorProfileResponse } from './doctor-profile.types.js';
 import { DoctorsService } from './doctors.service.js';
 
 @Controller('doctors')
 export class DoctorsController {
   constructor(private readonly doctorsService: DoctorsService) {}
+
+  @Get('me')
+  @Roles(UserRole.DOCTOR)
+  @DoctorApprovalCheckedInService()
+  @InactiveAccountForbidden()
+  @HttpCode(HttpStatus.OK)
+  getMyProfile(
+    @CurrentUser() user: AuthPrincipal,
+  ): Promise<DoctorProfileResponse> {
+    return this.doctorsService.getMyProfile(user.id);
+  }
 
   @Public()
   @Get()

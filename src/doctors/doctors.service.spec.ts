@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
@@ -35,11 +36,13 @@ function createHarness({
   existingProfessional = null,
   applicationDoctor = null,
   account = null,
+  profileDoctor = null,
 }: {
   existingUser?: User | null;
   existingProfessional?: Doctor | null;
   applicationDoctor?: Doctor | null;
   account?: User | null;
+  profileDoctor?: Doctor | null;
 } = {}) {
   const queryBuilder = {
     where: vi.fn().mockReturnThis(),
@@ -64,6 +67,9 @@ function createHarness({
       }
       if ('id' in options.where) {
         return applicationDoctor;
+      }
+      if ('userId' in options.where) {
+        return profileDoctor;
       }
       return null;
     }),
@@ -123,6 +129,103 @@ function createHarness({
 }
 
 describe('DoctorsService', () => {
+  it('returns only the approved doctor profile selected by account userId', async () => {
+    const doctor = {
+      id: 'doctor-profile-id',
+      userId: 'account-user-id',
+      specialty: 'Cardiology',
+      professionalNumber: 'PRO-123',
+      address: '1 Medical Road',
+      city: 'Dakar',
+      establishmentName: 'Medi Clinic',
+      status: DoctorStatus.APPROVED,
+      rejectionReason: 'private reason',
+      user: {
+        id: 'account-user-id',
+        isActive: true,
+        email: 'private@example.test',
+        password: 'stored-hash',
+      },
+    } as Doctor;
+    const { service, doctors } = createHarness({ profileDoctor: doctor });
+
+    const result = await service.getMyProfile('account-user-id');
+
+    expect(doctors.findOne).toHaveBeenCalledWith({
+      where: { userId: 'account-user-id' },
+      relations: { user: true },
+      select: {
+        id: true,
+        userId: true,
+        specialty: true,
+        professionalNumber: true,
+        address: true,
+        city: true,
+        establishmentName: true,
+        status: true,
+        user: { id: true, isActive: true },
+      },
+    });
+    expect(result).toEqual({
+      doctorId: 'doctor-profile-id',
+      specialty: 'Cardiology',
+      professionalNumber: 'PRO-123',
+      address: '1 Medical Road',
+      city: 'Dakar',
+      establishmentName: 'Medi Clinic',
+    });
+    expect(Object.keys(result)).toHaveLength(6);
+    expect(result).not.toHaveProperty('userId');
+    expect(result).not.toHaveProperty('status');
+    expect(result).not.toHaveProperty('rejectionReason');
+    expect(result).not.toHaveProperty('email');
+    expect(result).not.toHaveProperty('password');
+  });
+
+  it('returns 404 when the authenticated account has no doctor profile', async () => {
+    const { service, doctors } = createHarness();
+
+    await expect(service.getMyProfile('account-user-id')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(doctors.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'account-user-id' } }),
+    );
+  });
+
+  it.each([DoctorStatus.PENDING, DoctorStatus.REJECTED])(
+    'forbids a doctor profile with status %s',
+    async (status) => {
+      const { service } = createHarness({
+        profileDoctor: {
+          id: 'doctor-profile-id',
+          userId: 'account-user-id',
+          status,
+          user: { id: 'account-user-id', isActive: true },
+        } as Doctor,
+      });
+
+      await expect(
+        service.getMyProfile('account-user-id'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    },
+  );
+
+  it('forbids an inactive account even if its doctor profile is approved', async () => {
+    const { service } = createHarness({
+      profileDoctor: {
+        id: 'doctor-profile-id',
+        userId: 'account-user-id',
+        status: DoctorStatus.APPROVED,
+        user: { id: 'account-user-id', isActive: false },
+      } as Doctor,
+    });
+
+    await expect(
+      service.getMyProfile('account-user-id'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('lists only approved active doctors with safe fields, filters and pagination', async () => {
     const { service, publicQueryBuilder } = createHarness();
     publicQueryBuilder.getManyAndCount.mockResolvedValue([
