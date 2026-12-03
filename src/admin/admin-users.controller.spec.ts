@@ -19,6 +19,12 @@ describe('AdminUsersController access', () => {
       'admin/users',
     );
     expect(
+      Reflect.getMetadata(PATH_METADATA, AdminUsersController.prototype.createUser),
+    ).toBe('/');
+    expect(
+      Reflect.getMetadata(METHOD_METADATA, AdminUsersController.prototype.createUser),
+    ).toBe(RequestMethod.POST);
+    expect(
       Reflect.getMetadata(
         PATH_METADATA,
         AdminUsersController.prototype.listUsers,

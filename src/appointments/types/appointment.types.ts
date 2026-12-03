@@ -18,6 +18,45 @@ export interface AppointmentResponse {
   updatedAt: string;
 }
 
+export interface AppointmentServiceSummary {
+  id: string;
+  name: string;
+  duration: number;
+  price: number;
+}
+
+export interface AppointmentPatientSummary {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+}
+
+export interface AppointmentDoctorSummary {
+  id: string;
+  firstName: string;
+  lastName: string;
+  specialty: string;
+  city: string;
+  address: string;
+}
+
+export interface DoctorAppointmentResponse extends AppointmentResponse {
+  patient: AppointmentPatientSummary | null;
+  service: AppointmentServiceSummary | null;
+}
+
+export interface PatientAppointmentResponse extends AppointmentResponse {
+  doctor: AppointmentDoctorSummary | null;
+  service: AppointmentServiceSummary | null;
+}
+
+export interface AppointmentDetailsResponse extends AppointmentResponse {
+  patient?: AppointmentPatientSummary | null;
+  doctor?: AppointmentDoctorSummary | null;
+  service?: AppointmentServiceSummary | null;
+}
+
 export interface AppointmentSlot {
   date: string;
   startTime: string;

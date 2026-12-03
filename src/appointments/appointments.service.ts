@@ -28,9 +28,15 @@ import {
 import { AppointmentSlotsQueryDto } from './dto/appointment-slots-query.dto.js';
 import { CreateAppointmentDto } from './dto/create-appointment.dto.js';
 import type {
+  AppointmentDetailsResponse,
+  AppointmentDoctorSummary,
+  AppointmentPatientSummary,
   AppointmentResponse,
+  AppointmentServiceSummary,
   AppointmentSlot,
   AppointmentSlotsResponse,
+  DoctorAppointmentResponse,
+  PatientAppointmentResponse,
 } from './types/appointment.types.js';
 
 const blockingStatuses = [
@@ -236,6 +242,64 @@ function toResponse(appointment: Appointment): AppointmentResponse {
     status: appointment.status,
     createdAt: appointment.createdAt.toISOString(),
     updatedAt: appointment.updatedAt.toISOString(),
+  };
+}
+
+function toServiceSummary(
+  service: Service | undefined,
+): AppointmentServiceSummary | null {
+  if (!service) return null;
+  return {
+    id: service.id,
+    name: service.name,
+    duration: service.duration,
+    price: service.price,
+  };
+}
+
+function toPatientSummary(
+  patient: User | undefined,
+): AppointmentPatientSummary | null {
+  if (!patient) return null;
+  return {
+    id: patient.id,
+    firstName: patient.firstName,
+    lastName: patient.lastName,
+    phone: patient.phone,
+  };
+}
+
+function toDoctorSummary(
+  doctor: Doctor | undefined,
+): AppointmentDoctorSummary | null {
+  if (!doctor?.user) return null;
+  return {
+    id: doctor.id,
+    firstName: doctor.user.firstName,
+    lastName: doctor.user.lastName,
+    specialty: doctor.specialty,
+    city: doctor.city,
+    address: doctor.address,
+  };
+}
+
+function toDoctorAppointmentResponse(
+  appointment: Appointment,
+): DoctorAppointmentResponse {
+  return {
+    ...toResponse(appointment),
+    patient: toPatientSummary(appointment.patient),
+    service: toServiceSummary(appointment.service),
+  };
+}
+
+function toPatientAppointmentResponse(
+  appointment: Appointment,
+): PatientAppointmentResponse {
+  return {
+    ...toResponse(appointment),
+    doctor: toDoctorSummary(appointment.doctor),
+    service: toServiceSummary(appointment.service),
   };
 }
 
@@ -446,27 +510,67 @@ export class AppointmentsService {
     }
   }
 
-  async listForPatient(patientId: string): Promise<AppointmentResponse[]> {
+  async listForPatient(patientId: string): Promise<PatientAppointmentResponse[]> {
     const appointments = await this.appointments.find({
       where: { patientId },
+      relations: { doctor: { user: true }, service: true },
+      select: {
+        id: true,
+        patientId: true,
+        doctorId: true,
+        serviceId: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        priceAtBooking: true,
+        reason: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        doctor: {
+          id: true,
+          specialty: true,
+          city: true,
+          address: true,
+          user: { id: true, firstName: true, lastName: true },
+        },
+        service: { id: true, name: true, duration: true, price: true },
+      },
       order: { date: 'ASC', startTime: 'ASC', createdAt: 'ASC' },
     });
-    return appointments.map(toResponse);
+    return appointments.map(toPatientAppointmentResponse);
   }
 
-  async listForDoctor(userId: string): Promise<AppointmentResponse[]> {
+  async listForDoctor(userId: string): Promise<DoctorAppointmentResponse[]> {
     const doctor = await this.requireApprovedDoctor(userId);
     const appointments = await this.appointments.find({
       where: { doctorId: doctor.id },
+      relations: { patient: true, service: true },
+      select: {
+        id: true,
+        patientId: true,
+        doctorId: true,
+        serviceId: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        priceAtBooking: true,
+        reason: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        patient: { id: true, firstName: true, lastName: true, phone: true },
+        service: { id: true, name: true, duration: true, price: true },
+      },
       order: { date: 'ASC', startTime: 'ASC', createdAt: 'ASC' },
     });
-    return appointments.map(toResponse);
+    return appointments.map(toDoctorAppointmentResponse);
   }
 
   async getOne(
     user: { id: string; role: UserRole },
     appointmentId: string,
-  ): Promise<AppointmentResponse> {
+  ): Promise<AppointmentDetailsResponse> {
     const appointment = await this.appointments.findOne({
       where: { id: appointmentId },
     });
@@ -474,7 +578,38 @@ export class AppointmentsService {
       throw new NotFoundException('Rendez-vous introuvable.');
     }
     if (user.role === UserRole.PATIENT && appointment.patientId === user.id) {
-      return toResponse(appointment);
+      const details = await this.appointments.findOne({
+        where: { id: appointmentId },
+        relations: { doctor: { user: true }, service: true },
+        select: {
+          id: true,
+          patientId: true,
+          doctorId: true,
+          serviceId: true,
+          date: true,
+          startTime: true,
+          endTime: true,
+          priceAtBooking: true,
+          reason: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          doctor: {
+            id: true,
+            specialty: true,
+            city: true,
+            address: true,
+            user: { id: true, firstName: true, lastName: true },
+          },
+          service: { id: true, name: true, duration: true, price: true },
+        },
+      });
+      if (!details) throw new NotFoundException('Rendez-vous introuvable.');
+      return {
+        ...toResponse(details),
+        doctor: toDoctorSummary(details.doctor),
+        service: toServiceSummary(details.service),
+      };
     }
     if (user.role === UserRole.DOCTOR) {
       const doctor = await this.doctors.findOne({
@@ -486,7 +621,28 @@ export class AppointmentsService {
         doctor.status === DoctorStatus.APPROVED &&
         doctor.user?.isActive
       ) {
-        return toResponse(appointment);
+        const details = await this.appointments.findOne({
+          where: { id: appointmentId },
+          relations: { patient: true, service: true },
+          select: {
+            id: true,
+            patientId: true,
+            doctorId: true,
+            serviceId: true,
+            date: true,
+            startTime: true,
+            endTime: true,
+            priceAtBooking: true,
+            reason: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            patient: { id: true, firstName: true, lastName: true, phone: true },
+            service: { id: true, name: true, duration: true, price: true },
+          },
+        });
+        if (!details) throw new NotFoundException('Rendez-vous introuvable.');
+        return toDoctorAppointmentResponse(details);
       }
     }
     throw new NotFoundException('Rendez-vous introuvable.');
