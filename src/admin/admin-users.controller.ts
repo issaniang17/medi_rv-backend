@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
@@ -15,6 +16,8 @@ import type { AuthPrincipal } from '../auth/auth.types.js';
 import { UserRole } from '../database/enums/index.js';
 import { ListAdminUsersDto } from './dto/list-admin-users.dto.js';
 import { UpdateAdminUserStatusDto } from './dto/update-admin-user-status.dto.js';
+import { CreateAdminUserDto } from './dto/create-admin-user.dto.js';
+import type { AdminCreatedUserResponse } from './admin-created-user.types.js';
 import type {
   AdminUserListResponse,
   AdminUserResponse,
@@ -25,6 +28,14 @@ import { AdminUsersService } from './admin-users.service.js';
 @Roles(UserRole.ADMIN)
 export class AdminUsersController {
   constructor(private readonly adminUsers: AdminUsersService) {}
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  createUser(
+    @Body() input: CreateAdminUserDto,
+  ): Promise<AdminCreatedUserResponse> {
+    return this.adminUsers.createUser(input);
+  }
 
   @Get()
   @HttpCode(HttpStatus.OK)

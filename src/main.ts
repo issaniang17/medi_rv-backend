@@ -19,7 +19,7 @@ async function bootstrap(): Promise<void> {
   await app.listen(port);
 
   Logger.log(
-    `API MediRDV démarrée sur http://localhost:${port}/api/v1`,
+    `API MediRV démarrée sur http://localhost:${port}/api/v1`,
     'Bootstrap',
   );
 }

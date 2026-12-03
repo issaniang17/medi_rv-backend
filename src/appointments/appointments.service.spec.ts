@@ -33,11 +33,17 @@ const monday = '2030-01-07';
 function createHarness() {
   const patient = {
     id: ids.patient,
+    firstName: 'Awa',
+    lastName: 'Ndiaye',
+    phone: '+221770000001',
+    password: 'sensitive-hash-fixture',
     role: UserRole.PATIENT,
     isActive: true,
   } as User;
   const doctorUser = {
     id: ids.doctorUser,
+    firstName: 'Moussa',
+    lastName: 'Diop',
     role: UserRole.DOCTOR,
     isActive: true,
   } as User;
@@ -45,6 +51,9 @@ function createHarness() {
     id: ids.doctor,
     userId: ids.doctorUser,
     status: DoctorStatus.APPROVED,
+    specialty: 'Cardiologie',
+    city: 'Dakar',
+    address: 'Plateau',
     user: doctorUser,
   } as Doctor;
   const otherDoctor = {
@@ -54,6 +63,7 @@ function createHarness() {
   const service = {
     id: ids.service,
     doctorId: ids.doctor,
+    name: 'Consultation cardiologique',
     duration: 30,
     price: 5000,
   } as Service;
@@ -624,6 +634,86 @@ describe('AppointmentsService', () => {
     expect(result[0].patientId).toBe(ids.patient);
   });
 
+  it('returns safe doctor and service summaries to the appointment patient', async () => {
+    const harness = createHarness();
+    harness.appointmentRows.push({
+      id: ids.appointment,
+      patientId: ids.patient,
+      doctorId: ids.doctor,
+      serviceId: ids.service,
+      date: monday,
+      startTime: '09:00:00',
+      endTime: '09:30:00',
+      priceAtBooking: 5000,
+      reason: 'Consultation',
+      status: AppointmentStatus.PENDING,
+      createdAt: new Date('2030-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2030-01-01T00:00:00.000Z'),
+      doctor: harness.doctor,
+      service: harness.serviceRow,
+    } as Appointment);
+
+    const result = await harness.service.listForPatient(ids.patient);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].doctor).toEqual({
+      id: ids.doctor,
+      firstName: 'Moussa',
+      lastName: 'Diop',
+      specialty: 'Cardiologie',
+      city: 'Dakar',
+      address: 'Plateau',
+    });
+    expect(result[0].service).toEqual({
+      id: ids.service,
+      name: 'Consultation cardiologique',
+      duration: 30,
+      price: 5000,
+    });
+    expect(result[0].doctor).not.toHaveProperty('phone');
+    expect(result[0]).not.toHaveProperty('patient');
+  });
+
+  it('returns patient contact and service summaries only for this doctor appointments', async () => {
+    const harness = createHarness();
+    harness.appointmentRows.push({
+      id: ids.appointment,
+      patientId: ids.patient,
+      doctorId: ids.doctor,
+      serviceId: ids.service,
+      date: monday,
+      startTime: '09:00:00',
+      endTime: '09:30:00',
+      priceAtBooking: 5000,
+      reason: 'Consultation',
+      status: AppointmentStatus.PENDING,
+      createdAt: new Date('2030-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2030-01-01T00:00:00.000Z'),
+      patient: harness.patient,
+      service: harness.serviceRow,
+    } as Appointment);
+
+    const result = await harness.service.listForDoctor(ids.doctorUser);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].patient).toEqual({
+      id: ids.patient,
+      firstName: 'Awa',
+      lastName: 'Ndiaye',
+      phone: '+221770000001',
+    });
+    expect(result[0].service).toEqual({
+      id: ids.service,
+      name: 'Consultation cardiologique',
+      duration: 30,
+      price: 5000,
+    });
+    expect(result[0].patient).not.toHaveProperty('password');
+    expect(harness.appointmentRepository.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { doctorId: ids.doctor } }),
+    );
+  });
+
   it('rejects a slot occupied by a pending or accepted appointment', async () => {
     const harness = createHarness();
     harness.appointmentRows.push({
@@ -856,8 +946,20 @@ describe('AppointmentsService', () => {
       status: AppointmentStatus.PENDING,
       createdAt: new Date('2030-01-01T00:00:00.000Z'),
       updatedAt: new Date('2030-01-01T00:00:00.000Z'),
+      patient: harness.patient,
+      doctor: harness.doctor,
+      service: harness.serviceRow,
     } as Appointment);
 
+    await expect(
+      harness.service.getOne(
+        { id: ids.patient, role: UserRole.PATIENT },
+        ids.appointment,
+      ),
+    ).resolves.toMatchObject({
+      doctor: { firstName: 'Moussa', lastName: 'Diop' },
+      service: { name: 'Consultation cardiologique' },
+    });
     await expect(
       harness.service.getOne(
         { id: ids.otherDoctor, role: UserRole.PATIENT },
@@ -869,6 +971,10 @@ describe('AppointmentsService', () => {
         { id: ids.doctorUser, role: UserRole.DOCTOR },
         ids.appointment,
       ),
-    ).resolves.toMatchObject({ id: ids.appointment });
+    ).resolves.toMatchObject({
+      id: ids.appointment,
+      patient: { firstName: 'Awa', lastName: 'Ndiaye', phone: '+221770000001' },
+      service: { name: 'Consultation cardiologique' },
+    });
   });
 });

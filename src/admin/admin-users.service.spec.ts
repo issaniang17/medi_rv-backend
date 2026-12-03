@@ -1,10 +1,14 @@
 import {
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import type { DataSource, EntityManager, Repository } from 'typeorm';
+import { verifyPassword } from '../common/security/password-hasher.js';
+import { Doctor } from '../database/entities/doctor.entity.js';
 import { User } from '../database/entities/user.entity.js';
-import { UserRole } from '../database/enums/index.js';
+import { DoctorStatus, UserRole } from '../database/enums/index.js';
+import { CreateAdminUserDto } from './dto/create-admin-user.dto.js';
 import { ListAdminUsersDto } from './dto/list-admin-users.dto.js';
 import { UpdateAdminUserStatusDto } from './dto/update-admin-user-status.dto.js';
 import { AdminUsersService } from './admin-users.service.js';
@@ -32,13 +36,118 @@ function createHarness() {
     findOne: vi.fn(),
     save: vi.fn(),
   };
+  const dataSource = { transaction: vi.fn() };
   const service = new AdminUsersService(
+    dataSource as unknown as DataSource,
     users as unknown as Repository<User>,
   );
-  return { service, users };
+  return { service, users, dataSource };
 }
 
+function createCreationHarness(options: { duplicateEmail?: User | null } = {}) {
+  const userQuery = {
+    where: vi.fn().mockReturnThis(),
+    getOne: vi.fn().mockResolvedValue(options.duplicateEmail ?? null),
+  };
+  const users = {
+    createQueryBuilder: vi.fn(() => userQuery),
+    create: vi.fn((values: Partial<User>) => Object.assign(new User(), {
+      id: 'user-generated-id',
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      ...values,
+    })),
+    save: vi.fn(async (user: User) => user),
+  };
+  const doctors = {
+    create: vi.fn((values: Partial<Doctor>) => Object.assign(new Doctor(), {
+      id: 'doctor-generated-id',
+      ...values,
+    })),
+    save: vi.fn(async (doctor: Doctor) => doctor),
+  };
+  const manager = {
+    getRepository: vi.fn((entity: typeof User | typeof Doctor) =>
+      entity === User ? users : doctors,
+    ),
+  };
+  const dataSource = {
+    transaction: vi.fn(async (callback: (tx: EntityManager) => unknown) =>
+      callback(manager as unknown as EntityManager),
+    ),
+  };
+  const service = new AdminUsersService(
+    dataSource as unknown as DataSource,
+    users as unknown as Repository<User>,
+  );
+  return { service, users, doctors, dataSource, manager, userQuery };
+}
+
+const validAdminUserInput = (role: UserRole, extra: Partial<CreateAdminUserDto> = {}) => ({
+  firstName: ' Awa ',
+  lastName: ' Diop ',
+  email: ' AWA@Example.Test ',
+  password: 'PassWord123',
+  phone: '+221700000000',
+  role,
+  ...extra,
+}) as CreateAdminUserDto;
+
 describe('AdminUsersService', () => {
+  it.each([UserRole.PATIENT, UserRole.ADMIN])(
+    'creates a %s account without a doctor profile or exposing its password',
+    async (role) => {
+      const { service, users, doctors, dataSource } = createCreationHarness();
+      const result = await service.createUser(validAdminUserInput(role));
+
+      expect(dataSource.transaction).toHaveBeenCalledOnce();
+      expect(users.create).toHaveBeenCalledWith(expect.objectContaining({
+        firstName: 'Awa',
+        lastName: 'Diop',
+        email: 'awa@example.test',
+        role,
+        isActive: true,
+      }));
+      const savedUser = users.save.mock.calls[0][0];
+      expect(await verifyPassword('PassWord123', savedUser.password)).toBe(true);
+      expect(result).toMatchObject({ id: 'user-generated-id', role, doctorProfile: null });
+      expect(result).not.toHaveProperty('password');
+      expect(doctors.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it('creates a separate pending doctor profile linked to the new user', async () => {
+    const { service, users, doctors } = createCreationHarness();
+    const result = await service.createUser(validAdminUserInput(UserRole.DOCTOR, {
+      specialty: 'Cardiologie',
+      professionalNumber: 'SN-123',
+      address: 'Rue 1',
+      city: 'Dakar',
+      establishmentName: 'Clinique Test',
+    }));
+
+    expect(users.save).toHaveBeenCalledOnce();
+    expect(doctors.create).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user-generated-id',
+      status: DoctorStatus.PENDING,
+      rejectionReason: null,
+    }));
+    expect(result.id).toBe('user-generated-id');
+    expect(result.doctorProfile).toMatchObject({
+      id: 'doctor-generated-id',
+      status: DoctorStatus.PENDING,
+    });
+    expect(result.doctorProfile?.id).not.toBe(result.id);
+    expect(result).not.toHaveProperty('password');
+  });
+
+  it('rejects duplicate emails before inserting a user', async () => {
+    const { service, users } = createCreationHarness({ duplicateEmail: createUser() });
+
+    await expect(service.createUser(validAdminUserInput(UserRole.PATIENT)))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(users.save).not.toHaveBeenCalled();
+  });
+
   it('paginates and filters users while returning only public account fields', async () => {
     const user = createUser();
     const { service, users } = createHarness();

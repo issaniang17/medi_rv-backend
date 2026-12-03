@@ -21,8 +21,11 @@ import { CreateAppointmentDto } from './dto/create-appointment.dto.js';
 import { EmptyActionDto } from './dto/empty-action.dto.js';
 import { AppointmentsService } from './appointments.service.js';
 import type {
+  AppointmentDetailsResponse,
   AppointmentResponse,
   AppointmentSlotsResponse,
+  DoctorAppointmentResponse,
+  PatientAppointmentResponse,
 } from './types/appointment.types.js';
 
 @Controller('doctors/:doctorId/appointment-slots')
@@ -59,7 +62,9 @@ export class AppointmentsController {
   @Roles(UserRole.PATIENT)
   @InactiveAccountForbidden()
   @HttpCode(HttpStatus.OK)
-  listMine(@CurrentUser() user: AuthPrincipal): Promise<AppointmentResponse[]> {
+  listMine(
+    @CurrentUser() user: AuthPrincipal,
+  ): Promise<PatientAppointmentResponse[]> {
     return this.appointments.listForPatient(user.id);
   }
 
@@ -70,7 +75,7 @@ export class AppointmentsController {
     @CurrentUser() user: AuthPrincipal,
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' }))
     appointmentId: string,
-  ): Promise<AppointmentResponse> {
+  ): Promise<AppointmentDetailsResponse> {
     return this.appointments.getOne(user, appointmentId);
   }
 
@@ -143,7 +148,9 @@ export class DoctorAppointmentsController {
 
   @Get()
   @HttpCode(HttpStatus.OK)
-  listMine(@CurrentUser() user: AuthPrincipal): Promise<AppointmentResponse[]> {
+  listMine(
+    @CurrentUser() user: AuthPrincipal,
+  ): Promise<DoctorAppointmentResponse[]> {
     return this.appointments.listForDoctor(user.id);
   }
 }
